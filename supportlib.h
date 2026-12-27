@@ -1,11 +1,99 @@
+#pragma once
+
+#include <algorithm>
+#include <cstdlib>
 #include <iostream>
+#include <string>
 #include <vector>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+EM_JS(void, web_clear_screen, (), {
+    if (window.TicTacToeUI && window.TicTacToeUI.clear) {
+        window.TicTacToeUI.clear();
+    }
+});
+
+EM_JS(void, web_sync_board, (const char *cells, const char *mode, char currentPlayer, int stateCode, const char *message), {
+    if (window.TicTacToeUI && window.TicTacToeUI.syncBoard) {
+        window.TicTacToeUI.syncBoard(
+            UTF8ToString(cells),
+            UTF8ToString(mode),
+            String.fromCharCode(currentPlayer),
+            stateCode,
+            UTF8ToString(message)
+        );
+    }
+});
+
+EM_JS(void, web_set_phase, (const char *phase), {
+    if (window.TicTacToeUI && window.TicTacToeUI.setPhase) {
+        window.TicTacToeUI.setPhase(UTF8ToString(phase));
+    }
+});
+
+EM_ASYNC_JS(char *, web_read_line_alloc, (const char *promptText), {
+    var line = "";
+    if (window.TicTacToeUI && window.TicTacToeUI.readLine) {
+        line = await window.TicTacToeUI.readLine(UTF8ToString(promptText));
+    }
+    var len = lengthBytesUTF8(line) + 1;
+    var ptr = _malloc(len);
+    stringToUTF8(line, ptr, len);
+    return ptr;
+});
+
+EM_ASYNC_JS(void, web_wait_key, (const char *promptText), {
+    if (window.TicTacToeUI && window.TicTacToeUI.waitKey) {
+        await window.TicTacToeUI.waitKey(UTF8ToString(promptText));
+    }
+});
+
+EM_ASYNC_JS(void, web_sleep_ms, (int ms), {
+    await new Promise(function (resolve) { setTimeout(resolve, ms); });
+});
+
+inline std::string web_read_line(const std::string &promptText)
+{
+    char *raw = web_read_line_alloc(promptText.c_str());
+    std::string result(raw ? raw : "");
+    std::free(raw);
+    return result;
+}
+
+inline std::string boardToString(const std::vector<std::vector<char>> &board)
+{
+    std::string s;
+    s.reserve(9);
+    for (int i = 0; i < 3; ++i)
+    {
+        for (int j = 0; j < 3; ++j)
+        {
+            s.push_back(board[i][j]);
+        }
+    }
+    return s;
+}
+#endif
+
 using namespace std;
 
-void printBoard(const vector<vector<char>> &board, string GameMode)
+inline void clearScreen()
+{
+#ifdef __EMSCRIPTEN__
+    web_clear_screen();
+#elif defined(_WIN32)
+    system("CLS");
+#else
+    system("clear");
+#endif
+}
+
+inline void printBoard(const vector<vector<char>> &board, string GameMode)
 {
     int counter = 1;
-    system("CLS");
+    clearScreen();
     cout << "TIC TAC TOE - User vs " << GameMode << endl;
     for (int i = 0; i < 3; ++i)
     {
@@ -32,13 +120,21 @@ void printBoard(const vector<vector<char>> &board, string GameMode)
             cout << "---------\t---------" << endl;
         }
     }
+    cout << flush;
 }
 
-int ValidateMove(const vector<vector<char>> &board, string charmove)
+inline int ValidateMove(const vector<vector<char>> &board, string charmove)
 {
-    if (charmove[0] >= '1' && charmove[0] <= '9' && charmove.length() == 1)
+    if (charmove.length() == 1 && charmove[0] >= '1' && charmove[0] <= '9')
     {
-        return charmove[0] - '0';
+        int move = charmove[0] - '0';
+        int row = (move - 1) / 3;
+        int col = (move - 1) % 3;
+        if (board[row][col] != ' ')
+        {
+            return -1;
+        }
+        return move;
     }
     else
     {
@@ -46,13 +142,13 @@ int ValidateMove(const vector<vector<char>> &board, string charmove)
     }
 }
 
-char ValidateTurn(string charmove)
+inline char ValidateTurn(string charmove)
 {
-    if ((charmove[0] == 'X' || charmove[0] == 'x') && charmove.length() == 1)
+    if (charmove.length() == 1 && (charmove[0] == 'X' || charmove[0] == 'x'))
     {
         return 'X';
     }
-    else if ((charmove[0] == 'O' || charmove[0] == 'o') && charmove.length() == 1)
+    else if (charmove.length() == 1 && (charmove[0] == 'O' || charmove[0] == 'o'))
     {
         return 'O';
     }
@@ -62,7 +158,7 @@ char ValidateTurn(string charmove)
     }
 }
 
-int convertChar(char c)
+inline int convertChar(char c)
 {
     if (c >= '1' && c <= '9')
     {
@@ -78,7 +174,7 @@ int convertChar(char c)
     }
 }
 
-bool checkWin(const vector<vector<char>> &board, char player)
+inline bool checkWin(const vector<vector<char>> &board, char player)
 {
     for (int i = 0; i < 3; ++i)
     {
@@ -98,7 +194,7 @@ bool checkWin(const vector<vector<char>> &board, char player)
     return false;
 }
 
-bool isBoardFull(const vector<vector<char>> &board)
+inline bool isBoardFull(const vector<vector<char>> &board)
 {
     for (int i = 0; i < 3; ++i)
     {
@@ -113,14 +209,14 @@ bool isBoardFull(const vector<vector<char>> &board)
     return true;
 }
 
-void convertMove(int move, int &row, int &col)
+inline void convertMove(int move, int &row, int &col)
 {
     move--;
     row = move / 3;
     col = move % 3;
 }
 
-int evaluate(const vector<vector<char>> &board)
+inline int evaluate(const vector<vector<char>> &board)
 {
     if (checkWin(board, 'X'))
     {
@@ -139,7 +235,7 @@ int evaluate(const vector<vector<char>> &board)
     return -2;
 }
 
-int minimax(vector<vector<char>> &board, int depth, bool isMaximizing)
+inline int minimax(vector<vector<char>> &board, int depth, bool isMaximizing)
 {
     int score = evaluate(board);
 

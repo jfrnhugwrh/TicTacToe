@@ -1,6 +1,13 @@
 #include <iostream>
+#include <string>
 #include <typeinfo>
+
+#ifndef __EMSCRIPTEN__
+#ifdef _WIN32
 #include <conio.h>
+#endif
+#endif
+
 #include "supportlib.h"
 #include "tictactoe.h"
 #include "tictactoeai.h"
@@ -13,7 +20,7 @@ void Menu()
     cout << "\t[1] Play against a Friend" << endl;
     cout << "\t[2] Play against the Computer" << endl;
     cout << "\t[0] Quit" << endl;
-    cout << "Enter your choice: ";
+    cout << "Enter your choice: " << flush;
 }
 
 int main()
@@ -21,8 +28,43 @@ int main()
     int flag = 3;
     while (flag != 0)
     {
+#ifdef __EMSCRIPTEN__
+        web_set_phase("menu");
+#endif
         Menu();
-        cin >> flag;
+#ifdef __EMSCRIPTEN__
+        string input = web_read_line("Enter your choice (1, 2, or 0): ");
+        cout << input << endl;
+        if (input == "1")
+        {
+            flag = 1;
+        }
+        else if (input == "2")
+        {
+            flag = 2;
+        }
+        else if (input == "0")
+        {
+            flag = 0;
+        }
+        else
+        {
+            flag = -1;
+        }
+#else
+        if (!(cin >> flag))
+        {
+            cin.clear();
+            string discard;
+            getline(cin, discard);
+            flag = -1;
+        }
+        else
+        {
+            string discard;
+            getline(cin, discard);
+        }
+#endif
         switch (flag)
         {
         case 1:
@@ -37,6 +79,10 @@ int main()
         }
         case 0:
         {
+            cout << "Goodbye!" << endl;
+#ifdef __EMSCRIPTEN__
+            web_set_phase("exited");
+#endif
             break;
         }
         default:
@@ -46,4 +92,5 @@ int main()
         }
         }
     }
+    return 0;
 }

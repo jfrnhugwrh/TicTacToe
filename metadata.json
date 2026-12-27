@@ -1,0 +1,5 @@
+{
+  "name": "Tic Tac Toe (Emscripten)",
+  "description": "Original C++ Tic Tac Toe game with Minimax AI compiled to WebAssembly with Emscripten and served as a standalone web page.",
+  "requestFramePermissions": []
+}

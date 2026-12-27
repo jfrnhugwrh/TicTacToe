@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tic Tac Toe — Emscripten WebAssembly</title>
+  <meta name="description" content="Classic C++ Tic Tac Toe with Minimax AI compiled directly to WebAssembly using Emscripten." />
+  <meta property="og:title" content="Tic Tac Toe — Emscripten WebAssembly" />
+  <meta property="og:description" content="Classic C++ Tic Tac Toe with Minimax AI compiled directly to WebAssembly using Emscripten." />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1017;
+      --surface: #121923;
+      --surface-alt: #0f151e;
+      --border: #233041;
+      --border-strong: #32445c;
+      --text: #e6edf5;
+      --muted: #8fa1b7;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --o-color: #fb923c;
+      --o-soft: rgba(251, 146, 60, 0.14);
+      --term-green: #34d399;
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(56, 189, 248, 0.08), transparent 42%),
+        radial-gradient(circle at 86% 12%, rgba(251, 146, 60, 0.06), transparent 36%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.45;
+    }
+
+    .app {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 20px 20px 32px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1a2433;
+      border-color: #466080;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: #0ea5e9;
+      border-color: #38bdf8;
+      color: #06131d;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #38bdf8;
+      border-color: #7dd3fc;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(300px, 410px) minmax(320px, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .panel-header .mode-label {
+      color: var(--text);
+      font-family: var(--mono);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .stage-body {
+      padding: 22px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .menu-view {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .menu-intro {
+      margin: 0 0 6px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .menu-btn {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      padding: 14px 16px;
+      text-align: left;
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+    }
+
+    .menu-btn:hover {
+      background: #172231;
+      border-color: var(--accent);
+    }
+
+    .menu-btn:active {
+      transform: translateY(1px);
+    }
+
+    .menu-key {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 0.9rem;
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .menu-btn.quit .menu-key {
+      background: rgba(248, 113, 113, 0.1);
+      border-color: rgba(248, 113, 113, 0.35);
+      color: var(--danger);
+    }
+
+    .menu-btn strong {
+      display: block;
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .menu-btn span {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .game-view {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-align: center;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+    }
+
+    .status-banner.win {
+      border-color: rgba(52, 211, 153, 0.5);
+      background: rgba(52, 211, 153, 0.1);
+      color: var(--term-green);
+    }
+
+    .status-banner.tie {
+      border-color: rgba(251, 191, 36, 0.45);
+      background: rgba(251, 191, 36, 0.1);
+      color: var(--warn);
+    }
+
+    .status-banner.error {
+      border-color: rgba(248, 113, 113, 0.45);
+      background: rgba(248, 113, 113, 0.1);
+      color: var(--danger);
+    }
+
+    .status-banner.thinking {
+      border-color: rgba(251, 146, 60, 0.45);
+      background: var(--o-soft);
+      color: var(--o-color);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      max-width: 312px;
+      margin: 0 auto;
+    }
+
+    .cell {
+      aspect-ratio: 1 / 1;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 2.3rem;
+      font-weight: 700;
+      cursor: pointer;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+
+    .cell:hover:not(:disabled) {
+      background: #172332;
+      border-color: var(--accent);
+    }
+
+    .cell:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .cell:disabled {
+      cursor: default;
+    }
+
+    .cell.mark-x {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+
+    .cell.mark-o {
+      color: var(--o-color);
+      background: var(--o-soft);
+      border-color: rgba(251, 146, 60, 0.42);
+    }
+
+    .cell-hint {
+      position: absolute;
+      top: 6px;
+      left: 9px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #546881;
+      pointer-events: none;
+    }
+
+    .game-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .exited-view {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 20px 0;
+    }
+
+    .exited-view h2 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+
+    .exited-view p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .terminal-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #080c11;
+      min-height: 360px;
+    }
+
+    .terminal-output {
+      flex: 1;
+      margin: 0;
+      padding: 16px 18px;
+      overflow-y: auto;
+      max-height: 460px;
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      line-height: 1.5;
+      color: #d7f5e9;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .terminal-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #0d131b;
+      border-top: 1px solid var(--border);
+    }
+
+    .terminal-prompt-symbol {
+      color: var(--term-green);
+      font-family: var(--mono);
+      font-weight: 700;
+      user-select: none;
+    }
+
+    .terminal-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      padding: 4px 0;
+    }
+
+    .terminal-input::placeholder {
+      color: #5b6e85;
+    }
+
+    .loading-state {
+      text-align: center;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      padding: 24px 0;
+    }
+
+    @media (max-width: 780px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .terminal-output {
+        max-height: 280px;
+      }
+
+      header {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title-group">
+        <h1>Tic Tac Toe</h1>
+        <p>Original C++ &amp; Minimax AI compiled to WebAssembly with Emscripten</p>
+      </div>
+      <div class="header-actions">
+        <button id="restartBtn" class="btn" type="button">Restart</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel" aria-label="Game controls">
+        <div class="panel-header">
+          <span>Interactive Board</span>
+          <span id="modeLabel" class="mode-label">Loading...</span>
+        </div>
+        <div class="stage-body">
+          <div id="loadingView" class="loading-state">Loading WebAssembly module...</div>
+
+          <div id="menuView" class="menu-view hidden">
+            <p class="menu-intro">Choose a game mode to send your selection directly to the C++ program:</p>
+            <button class="menu-btn" type="button" data-menu-choice="1">
+              <span class="menu-key">1</span>
+              <div>
+                <strong>Play against a Friend</strong>
+                <span>Two-player local match (Player O starts)</span>
+              </div>
+            </button>
+            <button class="menu-btn" type="button" data-menu-choice="2">
+              <span class="menu-key">2</span>
+              <div>
+                <strong>Play against the Computer</strong>
+                <span>Player X vs unbeatable Minimax AI</span>
+              </div>
+            </button>
+            <button class="menu-btn quit" type="button" data-menu-choice="0">
+              <span class="menu-key">0</span>
+              <div>
+                <strong>Quit</strong>
+                <span>Exit the C++ main loop</span>
+              </div>
+            </button>
+          </div>
+
+          <div id="gameView" class="game-view hidden">
+            <div id="statusBanner" class="status-banner">Choose a cell (1-9)</div>
+            <div id="board" class="board" role="grid" aria-label="Tic Tac Toe board"></div>
+            <div class="game-footer">
+              <button id="backToMenuBtn" class="btn" type="button">Main Menu (0)</button>
+              <button id="continueBtn" class="btn btn-primary hidden" type="button">Continue</button>
+            </div>
+          </div>
+
+          <div id="exitedView" class="exited-view hidden">
+            <h2>Program Exited</h2>
+            <p>The C++ <code>main()</code> loop returned cleanly with exit code 0.</p>
+            <button id="relaunchBtn" class="btn btn-primary" type="button">Run Again</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Emscripten console output">
+        <div class="panel-header">
+          <span>stdout Console</span>
+          <span class="mode-label">tictactoe.wasm</span>
+        </div>
+        <div class="terminal-wrap">
+          <pre id="consoleOutput" class="terminal-output" aria-live="polite"></pre>
+          <form id="consoleForm" class="terminal-input-row" autocomplete="off">
+            <span class="terminal-prompt-symbol">&gt;</span>
+            <input
+              id="consoleInput"
+              class="terminal-input"
+              type="text"
+              inputmode="text"
+              placeholder="Waiting for program..."
+              aria-label="Console input"
+              disabled
+            />
+            <button id="sendBtn" class="btn" type="submit" disabled>Send</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="tictactoe.js"></script>
+  <script>
+    (function () {
+      const els = {
+        modeLabel: document.getElementById('modeLabel'),
+        loadingView: document.getElementById('loadingView'),
+        menuView: document.getElementById('menuView'),
+        gameView: document.getElementById('gameView'),
+        exitedView: document.getElementById('exitedView'),
+        statusBanner: document.getElementById('statusBanner'),
+        board: document.getElementById('board'),
+        backToMenuBtn: document.getElementById('backToMenuBtn'),
+        continueBtn: document.getElementById('continueBtn'),
+        restartBtn: document.getElementById('restartBtn'),
+        relaunchBtn: document.getElementById('relaunchBtn'),
+        consoleOutput: document.getElementById('consoleOutput'),
+        consoleForm: document.getElementById('consoleForm'),
+        consoleInput: document.getElementById('consoleInput'),
+        sendBtn: document.getElementById('sendBtn')
+      };
+
+      const cellButtons = [];
+      for (let i = 0; i < 9; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cell';
+        btn.setAttribute('role', 'gridcell');
+        btn.setAttribute('aria-label', 'Cell ' + (i + 1));
+        btn.dataset.move = String(i + 1);
+        btn.addEventListener('click', function () {
+          if (waitingForKey) {
+            resolvePendingKey();
+            return;
+          }
+          if (waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai')) {
+            submitLine(String(i + 1));
+          }
+        });
+        els.board.appendChild(btn);
+        cellButtons.push(btn);
+      }
+
+      let runToken = 0;
+      let currentPhase = 'loading';
+      let currentBoard = '         ';
+      let currentStateCode = 0;
+      let waitingForLine = false;
+      let waitingForKey = false;
+      let lineResolver = null;
+      let keyResolver = null;
+      let stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
+      let byteBuffer = [];
+
+      function showView(phase) {
+        currentPhase = phase;
+        els.loadingView.classList.toggle('hidden', phase !== 'loading');
+        els.menuView.classList.toggle('hidden', phase !== 'menu');
+        els.gameView.classList.toggle('hidden', phase !== 'pvp' && phase !== 'ai');
+        els.exitedView.classList.toggle('hidden', phase !== 'exited');
+
+        if (phase === 'loading') els.modeLabel.textContent = 'Loading...';
+        else if (phase === 'menu') els.modeLabel.textContent = 'Main Menu';
+        else if (phase === 'pvp') els.modeLabel.textContent = 'User vs User';
+        else if (phase === 'ai') els.modeLabel.textContent = 'User vs AI';
+        else if (phase === 'exited') els.modeLabel.textContent = 'Exited';
+      }
+
+      function flushStdoutBytes() {
+        if (byteBuffer.length === 0) return;
+        const text = stdoutDecoder.decode(new Uint8Array(byteBuffer), { stream: true });
+        byteBuffer = [];
+        if (text) {
+          els.consoleOutput.textContent += text;
+          els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+        }
+      }
+
+      function appendStdoutByte(code) {
+        if (code === null || code === undefined) return;
+        byteBuffer.push(code & 0xff);
+        // Flush immediately on newline, space, dot, colon, or buffer growth
+        if (code === 10 || code === 46 || code === 58 || code === 32 || byteBuffer.length >= 16) {
+          flushStdoutBytes();
+        }
+      }
+
+      function clearConsole() {
+        byteBuffer = [];
+        stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
+        els.consoleOutput.textContent = '';
+      }
+
+      function updateInputState() {
+        const enabled = waitingForLine || waitingForKey;
+        els.consoleInput.disabled = !enabled;
+        els.sendBtn.disabled = !enabled;
+        els.continueBtn.classList.toggle('hidden', !waitingForKey);
+        els.backToMenuBtn.disabled = !waitingForLine && !waitingForKey;
+        if (!enabled) {
+          els.consoleInput.placeholder = currentPhase === 'exited' ? 'Program exited.' : 'Running...';
+        }
+        renderBoard();
+      }
+
+      function renderBoard() {
+        const interactive = waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentStateCode !== 4;
+        for (let i = 0; i < 9; i++) {
+          const ch = currentBoard[i] || ' ';
+          const btn = cellButtons[i];
+          btn.classList.remove('mark-x', 'mark-o');
+          if (ch === 'X') {
+            btn.textContent = 'X';
+            btn.classList.add('mark-x');
+            btn.disabled = true;
+          } else if (ch === 'O') {
+            btn.textContent = 'O';
+            btn.classList.add('mark-o');
+            btn.disabled = true;
+          } else {
+            btn.innerHTML = '<span class="cell-hint">' + (i + 1) + '</span>';
+            btn.disabled = !interactive;
+          }
+        }
+      }
+
+      function submitLine(value) {
+        if (!waitingForLine || !lineResolver) return;
+        const resolve = lineResolver;
+        lineResolver = null;
+        waitingForLine = false;
+        els.consoleInput.value = '';
+        updateInputState();
+        resolve(String(value).trim());
+      }
+
+      function resolvePendingKey() {
+        if (!waitingForKey || !keyResolver) return;
+        const resolve = keyResolver;
+        keyResolver = null;
+        waitingForKey = false;
+        els.consoleInput.value = '';
+        updateInputState();
+        resolve();
+      }
+
+      function cancelPending() {
+        waitingForLine = false;
+        waitingForKey = false;
+        lineResolver = null;
+        keyResolver = null;
+        updateInputState();
+      }
+
+      window.TicTacToeUI = {
+        clear: function () {
+          clearConsole();
+        },
+        setPhase: function (phase) {
+          flushStdoutBytes();
+          showView(phase);
+          if (phase === 'menu') {
+            currentBoard = '         ';
+            currentStateCode = 0;
+          }
+          updateInputState();
+        },
+        syncBoard: function (cells, mode, _player, stateCode, message) {
+          flushStdoutBytes();
+          currentBoard = (cells || '').padEnd(9, ' ').slice(0, 9);
+          currentStateCode = stateCode;
+          els.modeLabel.textContent = mode ? 'User vs ' + mode : els.modeLabel.textContent;
+          els.statusBanner.textContent = message || '';
+          els.statusBanner.className = 'status-banner';
+          if (stateCode === 1) els.statusBanner.classList.add('win');
+          else if (stateCode === 2) els.statusBanner.classList.add('tie');
+          else if (stateCode === 3) els.statusBanner.classList.add('error');
+          else if (stateCode === 4) els.statusBanner.classList.add('thinking');
+          renderBoard();
+        },
+        readLine: function (promptText) {
+          flushStdoutBytes();
+          const myToken = runToken;
+          return new Promise(function (resolve) {
+            if (myToken !== runToken) return;
+            waitingForLine = true;
+            waitingForKey = false;
+            lineResolver = resolve;
+            els.consoleInput.placeholder = promptText || 'Enter input...';
+            updateInputState();
+          });
+        },
+        waitKey: function (promptText) {
+          flushStdoutBytes();
+          const myToken = runToken;
+          return new Promise(function (resolve) {
+            if (myToken !== runToken) return;
+            waitingForKey = true;
+            waitingForLine = false;
+            keyResolver = resolve;
+            els.consoleInput.placeholder = promptText || 'Press any key to continue...';
+            updateInputState();
+          });
+        }
+      };
+
+      document.querySelectorAll('[data-menu-choice]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (waitingForLine && currentPhase === 'menu') {
+            submitLine(btn.dataset.menuChoice);
+          }
+        });
+      });
+
+      els.backToMenuBtn.addEventListener('click', function () {
+        if (waitingForKey) {
+          resolvePendingKey();
+          return;
+        }
+        if (waitingForLine) {
+          submitLine('0');
+        }
+      });
+
+      els.continueBtn.addEventListener('click', function () {
+        resolvePendingKey();
+      });
+
+      els.consoleForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (waitingForKey) {
+          resolvePendingKey();
+        } else if (waitingForLine) {
+          submitLine(els.consoleInput.value);
+        }
+      });
+
+      document.addEventListener('keydown', function (event) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (waitingForKey) {
+          event.preventDefault();
+          resolvePendingKey();
+          return;
+        }
+        if (document.activeElement === els.consoleInput) return;
+        if (!waitingForLine) return;
+
+        if (currentPhase === 'menu' && (event.key === '1' || event.key === '2' || event.key === '0')) {
+          event.preventDefault();
+          submitLine(event.key);
+        } else if ((currentPhase === 'pvp' || currentPhase === 'ai') && event.key >= '0' && event.key <= '9') {
+          event.preventDefault();
+          submitLine(event.key);
+        }
+      });
+
+      async function bootWasm() {
+        runToken += 1;
+        const myToken = runToken;
+        cancelPending();
+        clearConsole();
+        showView('loading');
+        currentBoard = '         ';
+        renderBoard();
+
+        try {
+          if (typeof createTicTacToeModule !== 'function') {
+            throw new Error('tictactoe.js did not load properly.');
+          }
+          await createTicTacToeModule({
+            locateFile: function (path) {
+              return path;
+            },
+            preRun: [function (mod) {
+              if (mod.FS && mod.FS.init) {
+                mod.FS.init(
+                  null,
+                  function (code) { if (myToken === runToken) appendStdoutByte(code); },
+                  function (code) { if (myToken === runToken) appendStdoutByte(code); }
+                );
+              }
+            }],
+            print: function (text) {
+              if (myToken !== runToken) return;
+              els.consoleOutput.textContent += text + '\n';
+              els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+            },
+            printErr: function (text) {
+              if (myToken !== runToken) return;
+              els.consoleOutput.textContent += text + '\n';
+              els.consoleOutput.scrollTop = els.consoleOutput.scrollHeight;
+            }
+          });
+        } catch (err) {
+          if (myToken !== runToken) return;
+          els.consoleOutput.textContent += 'Failed to load WebAssembly module: ' + (err && err.message ? err.message : String(err)) + '\n';
+          els.modeLabel.textContent = 'Error';
+        }
+      }
+
+      els.restartBtn.addEventListener('click', bootWasm);
+      els.relaunchBtn.addEventListener('click', bootWasm);
+
+      bootWasm();
+    })();
+  </script>
+</body>
+</html>
