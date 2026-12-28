@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -15,14 +16,15 @@ EM_JS(void, web_clear_screen, (), {
     }
 });
 
-EM_JS(void, web_sync_board, (const char *cells, const char *mode, char currentPlayer, int stateCode, const char *message), {
+EM_JS(void, web_sync_board, (const char *cells, const char *mode, char currentPlayer, int stateCode, const char *message, int historyCount), {
     if (window.TicTacToeUI && window.TicTacToeUI.syncBoard) {
         window.TicTacToeUI.syncBoard(
             UTF8ToString(cells),
             UTF8ToString(mode),
             String.fromCharCode(currentPlayer),
             stateCode,
-            UTF8ToString(message)
+            UTF8ToString(message),
+            historyCount
         );
     }
 });
@@ -235,13 +237,69 @@ inline int evaluate(const vector<vector<char>> &board)
     return -2;
 }
 
+struct MoveRecord
+{
+    int row;
+    int col;
+    char player;
+};
+
+inline string toLowerTrim(const string &input)
+{
+    size_t start = 0;
+    while (start < input.size() && isspace(static_cast<unsigned char>(input[start])))
+    {
+        ++start;
+    }
+    size_t end = input.size();
+    while (end > start && isspace(static_cast<unsigned char>(input[end - 1])))
+    {
+        --end;
+    }
+    string result;
+    result.reserve(end - start);
+    for (size_t i = start; i < end; ++i)
+    {
+        result.push_back(static_cast<char>(tolower(static_cast<unsigned char>(input[i]))));
+    }
+    return result;
+}
+
+inline bool isRewindCommand(const string &input)
+{
+    string cmd = toLowerTrim(input);
+    return cmd == "u" || cmd == "r" || cmd == "z" || cmd == "undo" || cmd == "rewind" || cmd == "back";
+}
+
+inline int rewindMoves(vector<vector<char>> &board, vector<MoveRecord> &history, char &currentPlayer, int count)
+{
+    int undone = 0;
+    while (undone < count && !history.empty())
+    {
+        MoveRecord last = history.back();
+        history.pop_back();
+        board[last.row][last.col] = ' ';
+        currentPlayer = last.player;
+        ++undone;
+    }
+    return undone;
+}
+
 inline int minimax(vector<vector<char>> &board, int depth, bool isMaximizing)
 {
     int score = evaluate(board);
 
-    if (score != -2)
+    if (score == 1)
     {
-        return score;
+        return 10 - depth;
+    }
+    if (score == -1)
+    {
+        return depth - 10;
+    }
+    if (score == 0)
+    {
+        return 0;
     }
 
     if (isMaximizing)

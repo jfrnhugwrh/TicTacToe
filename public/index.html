@@ -233,6 +233,24 @@
       color: var(--danger);
     }
 
+    .menu-btn.diff-easy .menu-key {
+      background: rgba(52, 211, 153, 0.12);
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--term-green);
+    }
+
+    .menu-btn.diff-medium .menu-key {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.4);
+      color: var(--warn);
+    }
+
+    .menu-btn.diff-hard .menu-key {
+      background: rgba(251, 146, 60, 0.12);
+      border-color: rgba(251, 146, 60, 0.4);
+      color: var(--o-color);
+    }
+
     .menu-btn strong {
       display: block;
       font-size: 0.98rem;
@@ -355,7 +373,24 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .game-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-rewind {
+      border-color: rgba(251, 191, 36, 0.42);
+      color: #fde68a;
+    }
+
+    .btn-rewind:hover:not(:disabled) {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: var(--warn);
     }
 
     .exited-view {
@@ -488,7 +523,7 @@
               <span class="menu-key">2</span>
               <div>
                 <strong>Play against the Computer</strong>
-                <span>Player X vs unbeatable Minimax AI</span>
+                <span>Choose Easy, Medium, or Hard Minimax AI</span>
               </div>
             </button>
             <button class="menu-btn quit" type="button" data-menu-choice="0">
@@ -500,12 +535,47 @@
             </button>
           </div>
 
+          <div id="difficultyView" class="menu-view hidden">
+            <p class="menu-intro">Select computer AI difficulty:</p>
+            <button class="menu-btn diff-easy" type="button" data-diff-choice="1">
+              <span class="menu-key">1</span>
+              <div>
+                <strong>Easy</strong>
+                <span>Random valid moves — great for warmups</span>
+              </div>
+            </button>
+            <button class="menu-btn diff-medium" type="button" data-diff-choice="2">
+              <span class="menu-key">2</span>
+              <div>
+                <strong>Medium</strong>
+                <span>Takes wins &amp; mixes Minimax with mistakes</span>
+              </div>
+            </button>
+            <button class="menu-btn diff-hard" type="button" data-diff-choice="3">
+              <span class="menu-key">3</span>
+              <div>
+                <strong>Hard (Unbeatable)</strong>
+                <span>Depth-aware Minimax optimal play</span>
+              </div>
+            </button>
+            <button class="menu-btn quit" type="button" data-diff-choice="0">
+              <span class="menu-key">0</span>
+              <div>
+                <strong>Back</strong>
+                <span>Return to main menu</span>
+              </div>
+            </button>
+          </div>
+
           <div id="gameView" class="game-view hidden">
             <div id="statusBanner" class="status-banner">Choose a cell (1-9)</div>
             <div id="board" class="board" role="grid" aria-label="Tic Tac Toe board"></div>
             <div class="game-footer">
               <button id="backToMenuBtn" class="btn" type="button">Main Menu (0)</button>
-              <button id="continueBtn" class="btn btn-primary hidden" type="button">Continue</button>
+              <div class="game-footer-right">
+                <button id="rewindBtn" class="btn btn-rewind" type="button" disabled>Rewind (U)</button>
+                <button id="continueBtn" class="btn btn-primary hidden" type="button">Continue</button>
+              </div>
             </div>
           </div>
 
@@ -542,18 +612,20 @@
     </main>
   </div>
 
-  <script src="tictactoe.js"></script>
+  <script src="tictactoe.js?v=2"></script>
   <script>
     (function () {
       const els = {
         modeLabel: document.getElementById('modeLabel'),
         loadingView: document.getElementById('loadingView'),
         menuView: document.getElementById('menuView'),
+        difficultyView: document.getElementById('difficultyView'),
         gameView: document.getElementById('gameView'),
         exitedView: document.getElementById('exitedView'),
         statusBanner: document.getElementById('statusBanner'),
         board: document.getElementById('board'),
         backToMenuBtn: document.getElementById('backToMenuBtn'),
+        rewindBtn: document.getElementById('rewindBtn'),
         continueBtn: document.getElementById('continueBtn'),
         restartBtn: document.getElementById('restartBtn'),
         relaunchBtn: document.getElementById('relaunchBtn'),
@@ -576,7 +648,7 @@
             resolvePendingKey();
             return;
           }
-          if (waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai')) {
+          if (waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentStateCode !== 1 && currentStateCode !== 2) {
             submitLine(String(i + 1));
           }
         });
@@ -588,6 +660,7 @@
       let currentPhase = 'loading';
       let currentBoard = '         ';
       let currentStateCode = 0;
+      let currentHistoryCount = 0;
       let waitingForLine = false;
       let waitingForKey = false;
       let lineResolver = null;
@@ -599,11 +672,13 @@
         currentPhase = phase;
         els.loadingView.classList.toggle('hidden', phase !== 'loading');
         els.menuView.classList.toggle('hidden', phase !== 'menu');
+        els.difficultyView.classList.toggle('hidden', phase !== 'difficulty');
         els.gameView.classList.toggle('hidden', phase !== 'pvp' && phase !== 'ai');
         els.exitedView.classList.toggle('hidden', phase !== 'exited');
 
         if (phase === 'loading') els.modeLabel.textContent = 'Loading...';
         else if (phase === 'menu') els.modeLabel.textContent = 'Main Menu';
+        else if (phase === 'difficulty') els.modeLabel.textContent = 'AI Difficulty';
         else if (phase === 'pvp') els.modeLabel.textContent = 'User vs User';
         else if (phase === 'ai') els.modeLabel.textContent = 'User vs AI';
         else if (phase === 'exited') els.modeLabel.textContent = 'Exited';
@@ -635,11 +710,19 @@
       }
 
       function updateInputState() {
+        const isPostGame = (currentStateCode === 1 || currentStateCode === 2) && (currentPhase === 'pvp' || currentPhase === 'ai');
         const enabled = waitingForLine || waitingForKey;
         els.consoleInput.disabled = !enabled;
         els.sendBtn.disabled = !enabled;
-        els.continueBtn.classList.toggle('hidden', !waitingForKey);
+        els.continueBtn.classList.toggle('hidden', !waitingForKey && !isPostGame);
         els.backToMenuBtn.disabled = !waitingForLine && !waitingForKey;
+
+        const canRewind = waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentHistoryCount > 0 && currentStateCode !== 4;
+        els.rewindBtn.disabled = !canRewind;
+        els.rewindBtn.textContent = currentHistoryCount > 0
+          ? 'Rewind (' + currentHistoryCount + ')'
+          : 'Rewind (U)';
+
         if (!enabled) {
           els.consoleInput.placeholder = currentPhase === 'exited' ? 'Program exited.' : 'Running...';
         }
@@ -647,7 +730,7 @@
       }
 
       function renderBoard() {
-        const interactive = waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentStateCode !== 4;
+        const interactive = waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentStateCode === 0;
         for (let i = 0; i < 9; i++) {
           const ch = currentBoard[i] || ' ';
           const btn = cellButtons[i];
@@ -702,16 +785,18 @@
         setPhase: function (phase) {
           flushStdoutBytes();
           showView(phase);
-          if (phase === 'menu') {
+          if (phase === 'menu' || phase === 'difficulty') {
             currentBoard = '         ';
             currentStateCode = 0;
+            currentHistoryCount = 0;
           }
           updateInputState();
         },
-        syncBoard: function (cells, mode, _player, stateCode, message) {
+        syncBoard: function (cells, mode, _player, stateCode, message, historyCount) {
           flushStdoutBytes();
           currentBoard = (cells || '').padEnd(9, ' ').slice(0, 9);
           currentStateCode = stateCode;
+          currentHistoryCount = typeof historyCount === 'number' ? historyCount : 0;
           els.modeLabel.textContent = mode ? 'User vs ' + mode : els.modeLabel.textContent;
           els.statusBanner.textContent = message || '';
           els.statusBanner.className = 'status-banner';
@@ -719,7 +804,7 @@
           else if (stateCode === 2) els.statusBanner.classList.add('tie');
           else if (stateCode === 3) els.statusBanner.classList.add('error');
           else if (stateCode === 4) els.statusBanner.classList.add('thinking');
-          renderBoard();
+          updateInputState();
         },
         readLine: function (promptText) {
           flushStdoutBytes();
@@ -755,6 +840,20 @@
         });
       });
 
+      document.querySelectorAll('[data-diff-choice]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (waitingForLine && currentPhase === 'difficulty') {
+            submitLine(btn.dataset.diffChoice);
+          }
+        });
+      });
+
+      els.rewindBtn.addEventListener('click', function () {
+        if (waitingForLine && (currentPhase === 'pvp' || currentPhase === 'ai') && currentHistoryCount > 0) {
+          submitLine('u');
+        }
+      });
+
       els.backToMenuBtn.addEventListener('click', function () {
         if (waitingForKey) {
           resolvePendingKey();
@@ -766,7 +865,11 @@
       });
 
       els.continueBtn.addEventListener('click', function () {
-        resolvePendingKey();
+        if (waitingForKey) {
+          resolvePendingKey();
+        } else if (waitingForLine && (currentStateCode === 1 || currentStateCode === 2)) {
+          submitLine('');
+        }
       });
 
       els.consoleForm.addEventListener('submit', function (event) {
@@ -791,9 +894,23 @@
         if (currentPhase === 'menu' && (event.key === '1' || event.key === '2' || event.key === '0')) {
           event.preventDefault();
           submitLine(event.key);
-        } else if ((currentPhase === 'pvp' || currentPhase === 'ai') && event.key >= '0' && event.key <= '9') {
+        } else if (currentPhase === 'difficulty' && (event.key === '1' || event.key === '2' || event.key === '3' || event.key === '0')) {
           event.preventDefault();
           submitLine(event.key);
+        } else if (currentPhase === 'pvp' || currentPhase === 'ai') {
+          const lower = event.key.toLowerCase();
+          if ((lower === 'u' || lower === 'z' || lower === 'r' || event.key === 'Backspace') && currentHistoryCount > 0) {
+            event.preventDefault();
+            submitLine('u');
+          } else if (currentStateCode === 1 || currentStateCode === 2) {
+            if (event.key === 'Enter' || event.key === '0' || event.key === ' ') {
+              event.preventDefault();
+              submitLine('');
+            }
+          } else if (event.key >= '0' && event.key <= '9') {
+            event.preventDefault();
+            submitLine(event.key);
+          }
         }
       });
 
@@ -804,6 +921,8 @@
         clearConsole();
         showView('loading');
         currentBoard = '         ';
+        currentStateCode = 0;
+        currentHistoryCount = 0;
         renderBoard();
 
         try {
@@ -812,7 +931,7 @@
           }
           await createTicTacToeModule({
             locateFile: function (path) {
-              return path;
+              return path + '?v=2';
             },
             preRun: [function (mod) {
               if (mod.FS && mod.FS.init) {
